@@ -2428,14 +2428,21 @@ export function scanCode(
         if (declTop > 0) {
           const dt = declTop - 1
           if (braceDepth === dBrace[dt] && parenDepth === dParen[dt] && bracketDepth === dBracket[dt]) {
-            parseDeclFrom = skipWsAndComments(code, i, len)
-            parseDeclTarget = dTarget[dt]
-            parseDeclIsFor = dIsFor[dt] === 1
-            pendingBraceIsFn = false
-            pendingBraceStart = -1
-            pendingBraceBindings = undefined
-            pendingFnName = undefined
-            continue
+            // Only a comma that starts another binding can continue the declaration:
+            // a comma inside a type argument list (`d as Pick<C, 'a'>`) must not be
+            // parsed as a declarator, or the string literal desyncs the scanner.
+            const next = skipWsAndComments(code, i, len)
+            const nextChar = next < len ? code.charCodeAt(next) : -1
+            if (isIdentStart(nextChar) || nextChar === 91 || nextChar === 123) {
+              parseDeclFrom = next
+              parseDeclTarget = dTarget[dt]
+              parseDeclIsFor = dIsFor[dt] === 1
+              pendingBraceIsFn = false
+              pendingBraceStart = -1
+              pendingBraceBindings = undefined
+              pendingFnName = undefined
+              continue
+            }
           }
         }
         prevKind = K_REGEX_PUNCT

@@ -707,6 +707,23 @@ import { baz } from 'baz'
     expect((await injectImports(code)).code).toBe(code)
   })
 
+  it('injects imports after a type assertion with a string-literal type argument', async () => {
+    const { injectImports } = createUnimport({
+      imports: [{ name: 'normalizeLocale', from: '~/auto' }],
+    })
+
+    expect((await injectImports(`const c = d as Pick<C, 'a'>
+const e = f as Omit<T, 'id' | 'x'>
+const locale = normalizeLocale(x)
+`, 'route.ts')).code).toMatchInlineSnapshot(`
+      "import { normalizeLocale } from '~/auto';
+      const c = d as Pick<C, 'a'>
+      const e = f as Omit<T, 'id' | 'x'>
+      const locale = normalizeLocale(x)
+      "
+    `)
+  })
+
   it.each([
     ['identifiers starting with `function`', 'functionuseFoo()\nuseFoo()'],
     ['anonymous generators', 'export default function* () { useFoo() }'],
