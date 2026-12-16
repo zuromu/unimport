@@ -101,6 +101,21 @@ describe('single-pass scanner edge cases', () => {
       expect((await injectImports(code)).code)
         .toBe(`import { ref } from 'vue';\n${code}`)
     })
+
+    it('keeps scanning after string-literal type arguments in an `as` cast', async () => {
+      const { injectImports } = createVueUnimport()
+      const casts = [
+        `const c = d as Pick<C, 'a'>`,
+        `const c = d as Pick<C, 'a' | 'b'>`,
+        `const c = d as Pick<C, "a">`,
+        `const c = d as Pick<C, \`a\`>`,
+      ]
+      for (const cast of casts) {
+        const code = `${cast}\nconsole.log(ref)`
+        expect((await injectImports(code)).code)
+          .toBe(`import { ref } from 'vue';\n${code}`)
+      }
+    })
   })
 
   describe('parameter lists and catch bindings', () => {
