@@ -294,6 +294,13 @@ const MASK_FN_EXPR_PREFIX = (1 << K_REGEX_PUNCT)
   | (1 << K_QUESTION)
   | (1 << K_KW_EXPR_ONLY)
 
+// Token kinds after which a new statement can start on the same line
+const MASK_STATEMENT_START = (1 << K_START)
+  | (1 << K_SEMI)
+  | (1 << K_LBRACE)
+  | (1 << K_RBRACE_BLOCK)
+  | (1 << K_KW_REGEX_ONLY)
+
 const MASK_EXPR_END = (1 << K_IDENT)
   | (1 << K_NUMBER)
   | (1 << K_STRING)
@@ -891,6 +898,29 @@ function skipTypeAnnotation(code: string, start: number, len: number, stopAtBrac
   return i
 }
 
+/**
+ * After the `type` keyword at `start`, finds the `=` of a type alias `type Name<...> = ...`.
+ * Returns -1 when the code that follows is not a type alias.
+ */
+function findTypeAliasEquals(code: string, start: number, len: number): number {
+  let i = start
+  while (i < len && (code.charCodeAt(i) === 32 || code.charCodeAt(i) === 9))
+    i++
+  // `type` followed by a line break is an identifier
+  if (i === start || i >= len || !isIdentStart(code.charCodeAt(i)))
+    return -1
+  i = skipWsAndComments(code, scanIdentEnd(code, i, len), len)
+  if (i < len && code.charCodeAt(i) === 60) {
+    const afterGen = skipGenericParams(code, i, len)
+    if (afterGen <= i)
+      return -1
+    i = skipWsAndComments(code, afterGen, len)
+  }
+  if (i < len && code.charCodeAt(i) === 61 && code.charCodeAt(i + 1) !== 61 && code.charCodeAt(i + 1) !== 62)
+    return i
+  return -1
+}
+
 function skipGenericParams(code: string, start: number, len: number): number {
   let i = start + 1
   let depth = 1
@@ -1435,6 +1465,9 @@ export function scanCode(
   let declTop = 0
   let tplTop = 0
   let arrowTop = 0
+  // End of the type of a `type Name = ...` alias. An arrow in it is a function type, whose
+  // parameter names don't shadow anything in the code that follows.
+  let typeAliasEnd = -1
 
   let braceDepth = 0
   let parenDepth = 0
@@ -2014,11 +2047,16 @@ export function scanCode(
           break
         }
 
-        case 116: { // throw, typeof
+        case 116: { // throw, typeof, type
           if ((idLen === 5 && matchWord(code, idStart, idEnd, 'throw')) || (idLen === 6 && matchWord(code, idStart, idEnd, 'typeof'))) {
             prevKind = K_KW_EXPR_ONLY
             prevEnd = idEnd
             handledKw = true
+          }
+          else if (idLen === 4 && matchWord(code, idStart, idEnd, 'type') && (nl || ((MASK_STATEMENT_START >> prevK) & 1))) {
+            const aliasEq = findTypeAliasEquals(code, idEnd, len)
+            if (aliasEq !== -1)
+              typeAliasEnd = skipTypeAnnotation(code, aliasEq + 1, len)
           }
           break
         }
@@ -2289,7 +2327,7 @@ export function scanCode(
                 pendingBraceBindings = params
                 pendingFnName = undefined
               }
-              else if (params && params.length > 0) {
+              else if (params && params.length > 0 && !(openPos < typeAliasEnd)) {
                 const sc: Scope = { start: openPos, end: len }
                 for (let k = 0; k < params.length; k++)
                   addShadowScope(shadowScopes ??= new Map(), params[k], sc)

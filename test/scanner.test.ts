@@ -126,6 +126,28 @@ describe('single-pass scanner edge cases', () => {
         .toBe(`import { ref } from 'vue';\n${code}`)
     })
 
+    it('does not scope parameter names of function types in type aliases', async () => {
+      const { injectImports } = createVueUnimport()
+      const cases = [
+        'type Cb = (ref: string) => void\nexport const x = () => ref(1)',
+        'type Cb = (ref: string) => void\nfunction f() {}\nexport const x = () => ref(1)',
+        'type Cb = (ref: string) => void\nimport { a } from \'a\'\nexport const x = () => ref(a)',
+        'export type Cb<T> = (ref: T) => void\nexport const x = () => ref(1)',
+        'function f() {\n  type Cb = (ref: string) => void\n  return ref(1)\n}',
+        'type Cb = { on: (ref: string) => void }\nexport const x = () => ref(1)',
+      ]
+      for (const code of cases) {
+        expect((await injectImports(code, 'file.ts')).code)
+          .toContain('import { ref } from \'vue\';')
+      }
+    })
+
+    it('still scopes arrow parameters after a type alias', async () => {
+      const { injectImports } = createVueUnimport()
+      const code = 'type Cb = (ref: string) => void\nconst f = (ref: number) => ref + 1'
+      expect((await injectImports(code, 'file.ts')).code).toBe(code)
+    })
+
     it('scopes catch bindings to the catch block', async () => {
       const { injectImports } = createVueUnimport()
       const shadowedOnly = `try { run() } catch ({ ref }) { console.log(ref) }`
